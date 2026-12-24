@@ -1,5 +1,5 @@
 // Abre na hora com o que está no celular e busca a versão nova por trás
-const V = 'estudio-dd21a290ce', FIXO = ['./', 'manifest.json', 'icone-192.png'];
+const V = 'estudio-770ffc9a99', FIXO = ['./', 'manifest.json', 'icone-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FIXO.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil((async () => {
   const velhos = (await caches.keys()).filter(k => k.startsWith('estudio-') && k !== V && k !== 'estudio-cenas'); await Promise.all(velhos.map(k => caches.delete(k))); await self.clients.claim();

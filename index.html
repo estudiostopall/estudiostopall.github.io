@@ -266,6 +266,35 @@ function lerItens(t) {
   });
   return o.slice(0, 26);
 }
+/* Conhece os pratos do dia a dia: acentua, corrige e separa em grupos na hora, sem IA. */
+var ESCRITA = { feijao: 'feijão', baiao: 'baião', macarrao: 'macarrão', pure: 'purê', linguica: 'linguiça', file: 'filé', limao: 'limão', xapa: 'chapa', moida: 'moída', tilapia: 'tilápia', camarao: 'camarão', figado: 'fígado', mocoto: 'mocotó', cuxa: 'cuxá', vatapa: 'vatapá', pirao: 'pirão', abobora: 'abóbora', pudin: 'pudim', agua: 'água', cafe: 'café', acai: 'açaí', salpicao: 'salpicão', almondega: 'almôndega', almondegas: 'almôndegas', suino: 'suíno', suina: 'suína', lazanha: 'lasanha', strogonofe: 'strogonoff', strogonof: 'strogonoff', requeijao: 'requeijão', pao: 'pão', oleo: 'óleo', mugunza: 'mugunzá', guarana: 'guaraná', maracuja: 'maracujá', caja: 'cajá', acerola: 'acerola', calabreza: 'calabresa', maionesse: 'maionese', vinagrette: 'vinagrete', macacheira: 'macaxeira', cuscus: 'cuscuz', pave: 'pavê', coracao: 'coração', grao: 'grão', bobo: 'bobó', escondidinho: 'escondidinho' };
+var GRUPOS = [
+  ['Sobremesas', 'pudim|mousse|musse|gelatina|doce|sorvete|bolo|torta de (?:limao|morango|chocolate|maca|banana)|pave|brigadeiro|frutas?|melancia|abacaxi|sobremesa|acai|mugunza'],
+  ['Bebidas', 'sucos?|refri|refrigerantes?|agua|cerveja|coca|guarana|cha|cafe'],
+  ['Saladas', 'saladas?|vinagrete|maionese|salpicao|tabule|alface|tomate|repolho|verduras?|couve|beterraba|cenoura|pepino|legumes'],
+  ['Massas', 'macarrao|macarronada|lasanha|espaguete|nhoque|ravioli|talharim|massas?|panquecas?'],
+  ['Acompanhamentos', 'arroz|feijao|baiao|farofa|farinha|pure|batatas?|mandioca|macaxeira|aipim|cuxa|vatapa|pirao|abobora|banana|polenta|cuscuz|milho|quiabo|maxixe|ovos?|tropeiro|caruru|creme de milho|pao|maria isabel'],
+  ['Carnes', 'picanha|frango|galinha|carnes?|bifes?|boi|porco|suin[ao]|costelas?|costelinha|linguica|peixes?|tilapia|tambaqui|surubim|camarao|file|maminha|fraldinha|cupim|alcatra|contra ?file|lombo|pernil|figado|panelada|buchada|sarapatel|rabada|strogonoff|estrogonofe|almondegas?|toscana|calabresa|coracao|asa|asinha|coxa|sobrecoxa|bisteca|churrasco|carneiro|bode|capote|pato|mocoto|dobradinha|moida|parmegiana|torresmo|assado de panela|cozidao|feijoada|bobo|escondidinho|torta']
+];
+var ORDEM_GRUPOS = ['Carnes', 'Acompanhamentos', 'Massas', 'Saladas', 'Sobremesas', 'Bebidas', 'Também tem'];
+function semAcento(t) { return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+function grupoDe(nome) {
+  var n = semAcento(nome).replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(), i;
+  if (/^(feijoada|bolo de carne)/.test(n)) return 'Carnes';
+  for (i = 0; i < GRUPOS.length; i++) if (new RegExp('^(?:' + GRUPOS[i][1] + ')(?: |$)').test(n)) return GRUPOS[i][0];
+  for (i = GRUPOS.length - 1; i >= 0; i--) if (new RegExp('(?:^| )(?:' + GRUPOS[i][1] + ')(?: |$)').test(n)) return GRUPOS[i][0];
+  return '';
+}
+function organiza(itens, tudo) { // tudo: o que não reconhecer vai para "Também tem"
+  var l = (itens || []).map(function (i) {
+    var n = i.nome.split(' ').map(function (p) { var c = ESCRITA[p.toLowerCase()]; return c ? (p.charAt(0) !== p.charAt(0).toLowerCase() ? c.charAt(0).toUpperCase() + c.slice(1) : c) : p; }).join(' ');
+    return { nome: n, preco: i.preco || '', grupo: i.grupo || grupoDe(n) || (tudo ? 'Também tem' : '') };
+  }), pos = [];
+  l.forEach(function (i) { if (pos.indexOf(i.grupo) < 0) pos.push(i.grupo); });
+  if (itens.some(function (i) { return i.grupo; })) return l; // a equipe já deu os grupos: respeita a ordem dela
+  pos.sort(function (a, b) { return ORDEM_GRUPOS.indexOf(a) - ORDEM_GRUPOS.indexOf(b); });
+  return pos.reduce(function (o, g) { return o.concat(l.filter(function (i) { return i.grupo === g; })); }, []);
+}
 function textoItens(l) {
   var g = null; return (l || []).filter(function (i) { return i.nome; }).map(function (i) { var c = (i.grupo || '') !== g ? (g = i.grupo || '') : null; return (c ? c + ':\n' : '') + i.nome + (i.preco ? ' - R$ ' + i.preco : ''); }).join('\n');
 }
@@ -289,7 +318,7 @@ function lerSemIA(t, tipo, hoje) {
   if (/ano.?novo|r[ée]veillon/.test(l)) r.cenario = 'fogos'; else if (/m[ãa]es|mulher|namorad|flor/.test(l)) r.cenario = 'flores'; else if (/natal|fim de ano/.test(l) || h.getMonth() === 11 && r.tipo === 'horario') r.cenario = 'natal';
   r.titulo = { musica: 'Música ao vivo', horario: 'Horário especial', data: '', promo: '', jogo: 'Dia de jogo', cardapio: 'Almoço de hoje' }[r.tipo];
   r.subtitulo = r.tipo === 'horario' ? 'Programe sua visita.' : r.tipo === 'cardapio' ? 'Self-service das 11h às 15h' : '';
-  if (r.tipo === 'cardapio') { r.itens = lerItens(t); r.data = r.data || ddmm(h); r.hora = ''; r.preco = ''; if (t && !r.itens.length) r.faltando.push({ campo: 'itens', pergunta: 'Quais são os pratos? Separe com vírgula.' }); }
+  if (r.tipo === 'cardapio') { r.itens = organiza(lerItens(t)); r.data = r.data || ddmm(h); r.hora = ''; r.preco = ''; if (t && !r.itens.length) r.faltando.push({ campo: 'itens', pergunta: 'Quais são os pratos? Separe com vírgula.' }); }
   if (r.tipo === 'musica') {
     var a = /(?:\bcom|\bde|cantor[a]?|banda)\s+(?!r\$)(.+?)(?=\s+(?:n[oa]s?|dia|às|as|hoje|amanh|s[áa]bado|domingo|sexta|quinta|ter[çc]a|quarta|\d)|[,.;]|\s*$)/i.exec(b);
     r.atracao = a ? a[1].trim() : '';
@@ -314,7 +343,7 @@ function legendaSimples(r, h) {
   if (r.tipo === 'cardapio') return '🍽️ O almoço de hoje está no ponto!\n\n' + textoItens(r.itens).split('\n').map(function (x) { return /:$/.test(x) ? '\n' + x : '• ' + x; }).join('\n').trim() + '\n\n⏰ Self-service das 11h às 15h' + L;
   return (r.titulo || '') + '!\nA Stop All deseja um dia especial a você e à sua família. ✨';
 }
-if (typeof module !== 'undefined') module.exports = { lerItens: lerItens, textoItens: textoItens, dataDe: dataDe, diaSemana: diaSemana, hora: hora, preco: preco, lerSemIA: lerSemIA, notaFinal: notaFinal, situacao: situacao, regras: regras };
+if (typeof module !== 'undefined') module.exports = { lerItens: lerItens, organiza: organiza, grupoDe: grupoDe, textoItens: textoItens, dataDe: dataDe, diaSemana: diaSemana, hora: hora, preco: preco, lerSemIA: lerSemIA, notaFinal: notaFinal, situacao: situacao, regras: regras };
 
 /* Motor de artes: logo, textos e margens são regra de código, nunca de IA. */
 const Motor = (() => {
@@ -822,13 +851,13 @@ const Imagem = (() => {
     if (!S.pedido && !S.tipo) { $('#pedido').focus(); return torrada('Escreva o pedido ou escolha um modelo.'); }
     if (!S.pedido) { const r = lerSemIA('', S.tipo, new Date()); r.faltando = []; r.legenda = ''; S.r = r; S.legenda = ''; return criar(); }
     let r; S.recorte = null;
-    const lista = S.tipo === 'cardapio' && lerItens(S.pedido); // lista já separada em grupos não precisa de IA
-    if (S.cfg.gemini && !(lista && lista.length > 2 && lista.every(i => i.grupo))) {
+    const pre = lerSemIA(S.pedido, S.tipo, new Date()), sabe = pre.tipo === 'cardapio' && pre.itens.length > 1 && pre.itens.every(i => i.grupo); // cardápio com pratos conhecidos sai na hora, sem IA
+    if (S.cfg.gemini && !sabe) {
       const v = ++vez;
-      try { const q = await ouPula(eu('interpretar', S.pedido, S.tipo, S.anexos.length ? `Imagens enviadas: ${S.anexos.filter(a => !a.logo).length} foto(s) e ${S.anexos.filter(a => a.logo).length} logo(s).\n` : ''), 'Lendo o pedido', `O ${IA()} separa título, data, horário e o que faltou.`, `Seguir sem o ${IA()}`, 5, 60); if (v !== vez) return; if (q !== PULOU) r = arruma(q); }
+      try { const q = await ouPula(eu('interpretar', S.pedido, S.tipo, S.anexos.length ? `Imagens enviadas: ${S.anexos.filter(a => !a.logo).length} foto(s) e ${S.anexos.filter(a => a.logo).length} logo(s).\n` : ''), 'Lendo o pedido', `O ${IA()} separa título, data, horário e o que faltou.`, `Seguir sem o ${IA()}`, 4, 45); if (v !== vez) return; if (q === PULOU) torrada(`Seguimos sem o ${IA()}. Confira os dados.`); else r = arruma(q); }
       catch (e) { if (e.message === 'ENTRAR' || v !== vez) return; torrada((semIA(e) || `O ${IA()} não respondeu.`) + ' Li o pedido sem ele: confira os dados.'); }
     }
-    r ||= lerSemIA(S.pedido, S.tipo, new Date()); S.r = r; S.legenda = r.legenda || ''; ir('perguntas');
+    if (!r) { r = pre; if (r.tipo === 'cardapio') { r.itens = organiza(r.itens, true); r.legenda = legendaSimples(r, new Date()); } } S.r = r; S.legenda = r.legenda || ''; ir('perguntas');
   }
   function arruma(r) { // aceita só o que tem formato certo
     if (S.tipo) r.tipo = S.tipo; if (!TIPOS[r.tipo]) r.tipo = 'data';
